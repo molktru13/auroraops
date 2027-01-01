@@ -77,13 +77,9 @@ data:
             target_label: pod
           - source_labels: [__meta_kubernetes_pod_container_name]
             target_label: container
-          # Build log path: /var/log/pods/*_{uid}/{container}/*.log
-          # The directory format is: {namespace}_{pod}_{uid}/{container}/
-          - source_labels: [__meta_kubernetes_pod_uid, __meta_kubernetes_pod_container_name]
-            separator: '|'
-            regex: '(.+)\|(.+)'
-            target_label: __path__
-            replacement: '/var/log/pods/*_$1/$2/*.log'
+          # Use a broad glob to match all container log files
+          - target_label: __path__
+            replacement: /var/log/pods/*/*/*.log
         pipeline_stages:
           - cri: {}
 ---
