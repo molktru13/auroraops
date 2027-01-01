@@ -756,8 +756,8 @@
           },
           "expr": "clamp_max(1 - ((sum(increase(aurora_http_requests_total{route=~\"tasks|task_item\",status=~\"5..\"}[6h])) or vector(0)) / clamp_min(sum(increase(aurora_http_requests_total{route=~\"tasks|task_item\"}[6h])), 0.001)) / 0.005, 1)",
           "refId": "A",
-          "range": true,
-          "instant": false
+          "range": false,
+          "instant": true
         }
       ]
     },
