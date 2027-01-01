@@ -1,0 +1,292 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/part-of: auroraops
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      scrape_timeout: 10s
+      evaluation_interval: 15s
+      external_labels:
+        cluster: auroraops
+        environment: demo
+
+    rule_files:
+      - /etc/prometheus/rules.yml
+
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets:
+                - alertmanager.monitoring.svc.cluster.local:9093
+
+    scrape_configs:
+      - job_name: prometheus
+        static_configs:
+          - targets: ["127.0.0.1:9090"]
+
+      - job_name: node-exporter
+        static_configs:
+          - targets: ["node-exporter.monitoring.svc.cluster.local:9100"]
+
+      - job_name: kube-state-metrics
+        static_configs:
+          - targets: ["kube-state-metrics.monitoring.svc.cluster.local:8080"]
+
+      - job_name: alertmanager
+        static_configs:
+          - targets: ["alertmanager.monitoring.svc.cluster.local:9093"]
+
+      - job_name: grafana
+        static_configs:
+          - targets: ["grafana.monitoring.svc.cluster.local:3000"]
+
+      - job_name: loki
+        static_configs:
+          - targets: ["loki.monitoring.svc.cluster.local:3100"]
+
+      - job_name: aurora-api
+        metrics_path: /metrics
+        static_configs:
+          - targets: ["aurora-api.aurora.svc.cluster.local:8080"]
+
+      - job_name: argocd-server
+        static_configs:
+          - targets: ["argocd-server-metrics.argocd.svc.cluster.local:8083"]
+
+      - job_name: argocd-application-controller
+        static_configs:
+          - targets: ["argocd-application-controller-metrics.argocd.svc.cluster.local:8082"]
+
+      - job_name: argocd-repo-server
+        static_configs:
+          - targets: ["argocd-repo-server-metrics.argocd.svc.cluster.local:8084"]
+
+  rules.yml: |
+    groups:
+      - name: auroraops.recording
+        interval: 15s
+        rules:
+          - record: aurora:http_request_rate:1m
+            expr: sum(rate(aurora_http_requests_total{route=~"tasks|task_item"}[1m]))
+          - record: aurora:http_error_ratio:5m
+            expr: |
+              sum(rate(aurora_http_requests_total{route=~"tasks|task_item",status=~"5.."}[5m]))
+              /
+              clamp_min(sum(rate(aurora_http_requests_total{route=~"tasks|task_item"}[5m])), 0.001)
+          - record: aurora:http_latency_p95:5m
+            expr: |
+              histogram_quantile(0.95,
+                sum(rate(aurora_http_request_duration_seconds_bucket{route=~"tasks|task_item"}[5m])) by (le)
+              )
+
+      - name: auroraops.slo
+        rules:
+          - alert: AuroraApiHighErrorRate
+            expr: |
+              sum(rate(aurora_http_requests_total{route=~"tasks|task_item",status=~"5.."}[2m]))
+              /
+              clamp_min(sum(rate(aurora_http_requests_total{route=~"tasks|task_item"}[2m])), 0.001)
+              > 0.2
+            for: 30s
+            labels:
+              severity: critical
+              service: aurora-api
+              slo: availability
+            annotations:
+              summary: "Aurora API error rate is above 20%"
+              description: "The 2m error ratio for /api/v1/tasks is {{ $value | humanizePercentage }} (threshold 20% for 30s). This burns the 99.5% availability SLO fast."
+              runbook_url: "https://github.com/molktru13/auroraops/blob/main/docs/runbooks/high-error-rate.md"
+
+          - alert: AuroraApiHighLatency
+            expr: |
+              histogram_quantile(0.95,
+                sum(rate(aurora_http_request_duration_seconds_bucket{route=~"tasks|task_item"}[2m])) by (le)
+              ) > 0.5
+            for: 30s
+            labels:
+              severity: warning
+              service: aurora-api
+              slo: latency
+            annotations:
+              summary: "Aurora API p95 latency is above 500ms"
+              description: "p95 latency over the last 2m is {{ $value | humanizeDuration }} (threshold 500ms for 30s)."
+              runbook_url: "https://github.com/molktru13/auroraops/blob/main/docs/runbooks/high-latency.md"
+
+          - alert: AuroraApiDown
+            expr: up{job="aurora-api"} == 0
+            for: 1m
+            labels:
+              severity: critical
+              service: aurora-api
+              slo: availability
+            annotations:
+              summary: "Aurora API scrape target is down"
+              description: "Prometheus has been unable to scrape aurora-api for 1 minute."
+              runbook_url: "https://github.com/molktru13/auroraops/blob/main/docs/runbooks/api-down.md"
+
+          - alert: AuroraNodeMemoryHigh
+            expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 0.94
+            for: 5m
+            labels:
+              severity: warning
+              service: k3s-node
+            annotations:
+              summary: "k3s node memory utilisation is above 94%"
+              description: "Available memory on {{ $labels.instance }} is below 6% for 5 minutes. Check swap and pod memory usage."
+              runbook_url: "https://github.com/molktru13/auroraops/blob/main/docs/runbooks/node-memory-high.md"
+
+          - alert: AuroraNodeDiskSpaceLow
+            expr: |
+              node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}
+              /
+              node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}
+              < 0.15
+            for: 5m
+            labels:
+              severity: warning
+              service: k3s-node
+            annotations:
+              summary: "k3s node root filesystem is below 15% free"
+              description: "Root filesystem on {{ $labels.instance }} has less than 15% free space for 5 minutes."
+              runbook_url: "https://github.com/molktru13/auroraops/blob/main/docs/runbooks/disk-space-low.md"
+
+          - alert: AuroraPodCrashLooping
+            expr: increase(kube_pod_container_status_restarts_total[10m]) > 3
+            for: 5m
+            labels:
+              severity: warning
+              service: kubernetes
+            annotations:
+              summary: "Pod {{ $labels.namespace }}/{{ $labels.pod }} is restarting repeatedly"
+              description: "Container {{ $labels.container }} restarted more than 3 times in 10 minutes."
+              runbook_url: "https://github.com/molktru13/auroraops/blob/main/docs/runbooks/pod-crashloop.md"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-data
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/part-of: auroraops
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/part-of: auroraops
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: prometheus
+        app.kubernetes.io/part-of: auroraops
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.17.0
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=12h
+            - --storage.tsdb.retention.size=512MB
+            - --web.enable-lifecycle
+            - --web.max-connections=64
+            - --query.max-concurrency=2
+            - --query.timeout=30s
+          env:
+            - name: GOMEMLIMIT
+              value: 256MiB
+          ports:
+            - name: http
+              containerPort: 9090
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 320Mi
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+              readOnly: true
+            - name: data
+              mountPath: /prometheus
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: prometheus-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: prometheus-data
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/part-of: auroraops
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: prometheus
+  ports:
+    - name: http
+      port: 9090
+      targetPort: http

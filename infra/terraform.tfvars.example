@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars and adjust for your account.
+project_name      = "auroraops"
+location          = "canadacentral"
+vm_size           = "Standard_B2als_v2" # 2 vCPU / 4 GiB; a 1 GiB SKU thrashes under k3s + Argo CD + observability
+admin_source_ip   = "203.0.113.10/32"   # replace with your public IP: curl -4 ifconfig.me
+owner_email       = "you@example.com"
+github_repository = "your-user/auroraops"
+monthly_budget    = 240 # BRL, ~USD 44 for this 4 GiB run-rate; alerts at 50/75/90% actual and 100% forecasted

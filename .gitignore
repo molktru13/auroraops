@@ -1,0 +1,32 @@
+# Terraform state and plans (never commit: may contain sensitive values)
+infra/.terraform/
+infra/.terraform.lock.hcl.bak
+infra/*.tfstate
+infra/*.tfstate.*
+infra/tfplan
+infra/*.tfvars
+!infra/terraform.tfvars.example
+*.tfplan
+crash.log
+
+# Logs produced during local operations
+*.log
+!docs/**/*.log
+
+# Local secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+
+# Go
+app/aurora-api
+app/coverage.out
+app/aurora-api.test
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

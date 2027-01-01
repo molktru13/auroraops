@@ -1,0 +1,40 @@
+# Checkov configuration for AuroraOps.
+# Real findings are fixed in Terraform (Key Vault purge protection, 90-day
+# soft delete, firewall default-deny + admin IP allowlist, secret expiry).
+# The checks below are intentional, documented trade-offs for a student-credit
+# portfolio running on a single 4 GiB VM.
+
+skip-check:
+  # No VM extensions are deployed. cloud-init uses custom_data, not a VM
+  # extension; Checkov misattributes it to azurerm_linux_virtual_machine.
+  - CKV_AZURE_50
+
+  # Port 80 is required for Let's Encrypt HTTP-01 validation and is redirected
+  # to HTTPS by Caddy. Port 443 is the only public application endpoint.
+  - CKV_AZURE_160
+
+  # The VM has a public IP attached directly to the NIC (no Standard Load
+  # Balancer, which has a fixed monthly cost). Inbound 22 and 6443 are limited
+  # to the admin IP by the NSG; 80/443 are the public app ingress.
+  - CKV_AZURE_119
+
+  # ACR Basic is the only tier within the credit budget. Public network access
+  # is required for GitHub-hosted runners (OIDC pushes) and the k3s node pull.
+  # Images are scanned by Trivy in CI, admin user is disabled and the node uses
+  # a repository-scoped read-only pull token. Geo-replication, quarantine,
+  # trusted signing, retention policies, zone redundancy and dedicated data
+  # endpoints are Premium-tier features that do not fit the budget.
+  - CKV_AZURE_139
+  - CKV_AZURE_163
+  - CKV_AZURE_164
+  - CKV_AZURE_165
+  - CKV_AZURE_166
+  - CKV_AZURE_167
+  - CKV_AZURE_233
+  - CKV_AZURE_237
+
+  # A Private Endpoint for Key Vault adds a fixed hourly cost. The vault instead
+  # uses network_acls default Deny, AzureServices bypass and the admin IP
+  # allowlist, plus purge protection and 90-day soft delete.
+  - CKV_AZURE_189
+  - CKV2_AZURE_32

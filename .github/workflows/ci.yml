@@ -1,0 +1,230 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  DOCKER_BUILDKIT: "1"
+
+jobs:
+  app:
+    name: App · testes, vet e gosec
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: app/go.mod
+          cache-dependency-path: app/go.sum
+
+      - name: gofmt
+        working-directory: app
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then
+            echo "Arquivos fora do gofmt:"
+            echo "$files"
+            exit 1
+          fi
+
+      - name: go vet
+        working-directory: app
+        run: go vet ./...
+
+      - name: go test (race + coverage)
+        working-directory: app
+        run: go test -race -covermode=atomic -coverprofile=coverage.out ./...
+
+      - name: Gosec (SAST)
+        working-directory: app
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+          "$(go env GOPATH)/bin/gosec" -fmt sarif -out gosec.sarif ./...
+
+      - name: Upload gosec SARIF
+        if: always() && hashFiles('app/gosec.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        continue-on-error: true
+        with:
+          sarif_file: app/gosec.sarif
+          category: gosec
+
+      - name: Upload coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-coverage
+          path: app/coverage.out
+          if-no-files-found: ignore
+          retention-days: 7
+
+  image:
+    name: Imagem · build e Trivy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build Docker image
+        run: docker build --build-arg VERSION=ci --build-arg COMMIT="${GITHUB_SHA}" -t aurora-api:ci ./app
+
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: aurora-api:ci
+          format: sarif
+          output: trivy-image.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Upload Trivy SARIF
+        if: always() && hashFiles('trivy-image.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        continue-on-error: true
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image
+
+  infra:
+    name: Infra · Terraform, TFLint e Checkov
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: "1.11.4"
+          terraform_wrapper: false
+
+      - name: Terraform fmt
+        working-directory: infra
+        run: terraform fmt -check -recursive -diff
+
+      - name: Terraform init & validate
+        working-directory: infra
+        run: |
+          terraform init -backend=false -input=false -no-color
+          terraform validate -no-color
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@v6.3.2
+        with:
+          tflint_version: v0.66.0
+
+      - name: TFLint
+        working-directory: infra
+        run: |
+          tflint --init
+          tflint --format compact
+
+      - name: Checkov
+        uses: bridgecrewio/checkov-action@v12.3156.0
+        with:
+          directory: infra
+          framework: terraform
+          config_file: .checkov.yaml
+          output_format: cli
+          soft_fail: false
+          quiet: true
+          compact: true
+          skip_results_upload: true
+
+  gitops:
+    name: GitOps · Kustomize e kubeconform
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install kubeconform
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz \
+            | tar -xz -C "$RUNNER_TEMP/bin" kubeconform
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Validate dashboard JSON
+        run: |
+          for f in gitops/platform/dashboards/*.json; do
+            python3 -m json.tool "$f" > /dev/null
+          done
+
+      - name: Render Kustomize overlays and validate with kubeconform
+        run: |
+          mkdir -p rendered
+          kubectl kustomize gitops/apps/aurora-api > rendered/aurora-api.yaml
+          kubectl kustomize gitops/platform > rendered/platform.yaml
+          kubeconform -strict -summary rendered/aurora-api.yaml rendered/platform.yaml
+
+  deploy:
+    name: Deploy · ACR e GitOps
+    needs: [app, image, infra, gitops]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and push image to ACR
+        run: |
+          set -euo pipefail
+          token=$(az acr login --name "$ACR_NAME" --expose-token --output tsv --query accessToken)
+          printf '%s' "$token" | docker login "$ACR_LOGIN_SERVER" \
+            --username 00000000-0000-0000-0000-000000000000 --password-stdin
+          unset token
+          image="${ACR_LOGIN_SERVER}/aurora-api:${GITHUB_SHA}"
+          docker build --build-arg VERSION=1.0.0 --build-arg COMMIT="${GITHUB_SHA}" -t "$image" ./app
+          docker push "$image"
+          echo "IMAGE=${image}" >> "$GITHUB_ENV"
+
+      - name: Commit image tag so Argo CD can sync
+        run: |
+          set -euo pipefail
+          sed -i -E "s|image: .*/aurora-api:.*|image: ${ACR_LOGIN_SERVER}/aurora-api:${GITHUB_SHA}|" gitops/apps/aurora-api/deployment.yaml
+          if git diff --quiet; then
+            echo "Manifesto já aponta para ${GITHUB_SHA}; nada a commitar."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gitops/apps/aurora-api/deployment.yaml
+          git commit -m "chore(deploy): aurora-api ${GITHUB_SHA::7} [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main

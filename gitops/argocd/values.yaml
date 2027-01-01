@@ -1,0 +1,104 @@
+# Lightweight Argo CD installation for a single-node k3s lab.
+# URL is overridden at bootstrap time with:
+#   helm upgrade --install ... --set-string configs.cm.url="https://argocd.<ip>.sslip.io"
+global:
+  domain: argocd.example.invalid
+  logging:
+    format: json
+    level: info
+
+crds:
+  install: true
+  keep: true
+
+configs:
+  cm:
+    url: https://argocd.example.invalid
+    users.anonymous.enabled: "true"
+    admin.enabled: true
+    timeout.reconciliation: 180s
+    timeout.reconciliation.jitter: 60s
+    application.instanceLabelKey: argocd.argoproj.io/instance
+  params:
+    "server.insecure": "true"
+  rbac:
+    policy.default: role:readonly
+
+dex:
+  enabled: false
+
+# The chart has no applicationSet.enabled switch; zero replicas keeps the
+# controller object available without spending memory on a pod we do not use.
+applicationSet:
+  replicas: 0
+
+notifications:
+  enabled: false
+
+redis-ha:
+  enabled: false
+
+controller:
+  replicas: 1
+  env:
+    - name: GOMEMLIMIT
+      value: 260MiB
+  resources:
+    requests:
+      cpu: 25m
+      memory: 96Mi
+    limits:
+      cpu: 500m
+      memory: 320Mi
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: false
+
+server:
+  replicas: 1
+  service:
+    type: NodePort
+    nodePortHttp: 30082
+    nodePortHttps: 30443
+  env:
+    - name: GOMEMLIMIT
+      value: 160MiB
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      cpu: 300m
+      memory: 192Mi
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: false
+
+repoServer:
+  replicas: 1
+  env:
+    - name: GOMEMLIMIT
+      value: 200MiB
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      cpu: 300m
+      memory: 256Mi
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: false
+
+redis:
+  enabled: true
+  resources:
+    requests:
+      cpu: 10m
+      memory: 24Mi
+    limits:
+      cpu: 100m
+      memory: 80Mi

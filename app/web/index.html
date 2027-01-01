@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="AuroraOps — plataforma SRE na Azure com Terraform, GitOps, Prometheus, Grafana, Loki e FinOps." />
+  <title>AuroraOps · SRE Platform</title>
+  <style>
+    :root {
+      --bg: #050816;
+      --bg-soft: #0a1024;
+      --panel: rgba(15, 23, 48, 0.72);
+      --panel-strong: rgba(17, 27, 56, 0.92);
+      --border: rgba(148, 163, 184, 0.18);
+      --border-strong: rgba(148, 163, 184, 0.34);
+      --text: #e6edf7;
+      --muted: #93a4bf;
+      --cyan: #38bdf8;
+      --teal: #2dd4bf;
+      --violet: #a78bfa;
+      --pink: #f472b6;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --radius: 18px;
+      --shadow: 0 30px 80px rgba(0, 0, 0, 0.38);
+      --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.55;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.22), transparent 34%),
+        radial-gradient(circle at 88% 8%, rgba(167, 139, 250, 0.22), transparent 36%),
+        radial-gradient(circle at 52% 100%, rgba(45, 212, 191, 0.13), transparent 42%),
+        linear-gradient(180deg, #050816 0%, #080d1e 48%, #050816 100%);
+    }
+
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      opacity: 0.35;
+      background-image: linear-gradient(rgba(148, 163, 184, 0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.07) 1px, transparent 1px);
+      background-size: 64px 64px;
+      mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 76%);
+    }
+
+    a { color: inherit; }
+    .wrap { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+
+    /* ---------- Header ---------- */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(18px);
+      background: rgba(5, 8, 22, 0.72);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 14px 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      text-decoration: none;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-size: 1.08rem;
+    }
+    .brand svg { width: 34px; height: 34px; flex: none; }
+    .brand small {
+      display: block;
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 0.7rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      line-height: 1.2;
+    }
+    .nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .nav a {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 0.86rem;
+      padding: 8px 12px;
+      border-radius: 999px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+    .nav a:hover { color: var(--text); background: rgba(148, 163, 184, 0.12); }
+
+    /* ---------- Shared ---------- */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border: 1px solid var(--border);
+      background: rgba(148, 163, 184, 0.08);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px rgba(52, 211, 153, 0.8); }
+    .pill.warn { color: #fde68a; border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.09); }
+    .pill.warn .dot { background: var(--amber); box-shadow: 0 0 12px rgba(251, 191, 36, 0.75); }
+    .pill.danger { color: #fecaca; border-color: rgba(248, 113, 113, 0.4); background: rgba(248, 113, 113, 0.1); }
+    .pill.danger .dot { background: var(--red); box-shadow: 0 0 12px rgba(248, 113, 113, 0.8); }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 18px;
+    }
+    .eyebrow::before { content: ""; width: 26px; height: 1px; background: currentColor; opacity: 0.7; }
+
+    h1, h2, h3 { line-height: 1.08; letter-spacing: -0.035em; margin: 0; }
+    h1 { font-size: clamp(2.5rem, 5.2vw, 4.5rem); font-weight: 800; }
+    h2 { font-size: clamp(1.7rem, 3vw, 2.35rem); font-weight: 750; }
+    h3 { font-size: 1.04rem; letter-spacing: -0.015em; }
+    p { margin: 0; }
+
+    .gradient-text {
+      background: linear-gradient(95deg, #7dd3fc 4%, #a78bfa 48%, #5eead4 96%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      font: inherit;
+      font-size: 0.9rem;
+      font-weight: 650;
+      padding: 12px 18px;
+      border-radius: 12px;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn:focus-visible, .nav a:focus-visible, .fault-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+    .btn-primary {
+      color: #04111d;
+      background: linear-gradient(120deg, #7dd3fc, #5eead4);
+      box-shadow: 0 14px 34px rgba(56, 189, 248, 0.2);
+    }
+    .btn-primary:hover { box-shadow: 0 18px 42px rgba(56, 189, 248, 0.32); }
+    .btn-secondary {
+      color: var(--text);
+      background: rgba(148, 163, 184, 0.1);
+      border-color: var(--border-strong);
+    }
+    .btn-secondary:hover { background: rgba(148, 163, 184, 0.16); }
+    .btn-ghost { color: var(--muted); border-color: transparent; padding-inline: 12px; }
+    .btn-ghost:hover { color: var(--text); background: rgba(148, 163, 184, 0.1); }
+    .btn[disabled] { opacity: 0.6; cursor: wait; transform: none; }
+    .btn svg { width: 16px; height: 16px; flex: none; }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+    }
+
+    /* ---------- Hero ---------- */
+    .hero { padding: 72px 0 42px; }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+      gap: 42px;
+      align-items: center;
+    }
+    .hero-copy p.lead {
+      margin-top: 22px;
+      max-width: 620px;
+      color: #b9c7dc;
+      font-size: clamp(1rem, 1.6vw, 1.12rem);
+    }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+
+    .status-card { padding: 24px; position: relative; overflow: hidden; }
+    .status-card::before {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      padding: 1px;
+      border-radius: inherit;
+      background: linear-gradient(130deg, rgba(125, 211, 252, 0.55), transparent 35%, rgba(167, 139, 250, 0.5), transparent 75%, rgba(94, 234, 212, 0.45));
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+    .status-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    .status-head h3 { font-size: 0.95rem; color: #d9e4f5; letter-spacing: 0; }
+    .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .stat {
+      padding: 13px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      background: rgba(5, 10, 26, 0.48);
+      min-width: 0;
+    }
+    .stat .label {
+      display: block;
+      color: var(--muted);
+      font-size: 0.67rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .stat .value {
+      font-family: var(--mono);
+      font-size: 0.86rem;
+      color: #e2f3ff;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .status-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 16px;
+      color: var(--muted);
+      font-size: 0.76rem;
+    }
+    .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 6px; animation: pulse 2s ease-out infinite; }
+
+    /* ---------- Sections ---------- */
+    section { padding: 46px 0; }
+    .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px; flex-wrap: wrap; }
+    .section-head p { color: var(--muted); max-width: 540px; margin-top: 10px; font-size: 0.96rem; }
+
+    .cards-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+    .feature { padding: 22px; display: flex; flex-direction: column; gap: 10px; min-height: 190px; }
+    .feature .icon {
+      width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+      border: 1px solid rgba(125, 211, 252, 0.24);
+      background: linear-gradient(145deg, rgba(56, 189, 248, 0.16), rgba(167, 139, 250, 0.12));
+      color: #bae6fd;
+    }
+    .feature .icon svg { width: 19px; height: 19px; }
+    .feature p { color: var(--muted); font-size: 0.87rem; }
+    .feature .tag { margin-top: auto; color: #a5f3fc; font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.02em; }
+
+    /* ---------- Lab ---------- */
+    .lab { padding: 28px; display: grid; grid-template-columns: 0.95fr 1.05fr; gap: 30px; align-items: center; }
+    .lab-copy p { color: var(--muted); margin-top: 12px; font-size: 0.95rem; }
+    .lab-note {
+      margin-top: 18px; padding: 12px 14px; border-radius: 12px;
+      border: 1px dashed rgba(148, 163, 184, 0.26);
+      color: #a9b8cf; font-size: 0.8rem; background: rgba(5, 10, 26, 0.35);
+    }
+    .lab-console {
+      border-radius: 14px; border: 1px solid rgba(148, 163, 184, 0.18);
+      background: rgba(3, 7, 18, 0.7); padding: 18px;
+    }
+    .console-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+    .console-title { font-family: var(--mono); font-size: 0.74rem; color: #8fa3c0; letter-spacing: 0.03em; }
+    .fault-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+    .fault-btn {
+      appearance: none; font: inherit; color: var(--text); cursor: pointer;
+      border: 1px solid var(--border); background: rgba(148, 163, 184, 0.08);
+      border-radius: 11px; padding: 12px 10px; text-align: left; transition: all 0.15s ease;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .fault-btn strong { font-size: 0.8rem; }
+    .fault-btn span { font-size: 0.67rem; color: var(--muted); font-family: var(--mono); }
+    .fault-btn:hover { border-color: var(--border-strong); background: rgba(148, 163, 184, 0.14); }
+    .fault-btn.active { border-color: rgba(56, 189, 248, 0.65); background: rgba(56, 189, 248, 0.12); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.08); }
+    .fault-btn[data-mode="error"].active { border-color: rgba(248, 113, 113, 0.7); background: rgba(248, 113, 113, 0.12); }
+    .fault-btn[data-mode="latency"].active { border-color: rgba(251, 191, 36, 0.7); background: rgba(251, 191, 36, 0.1); }
+    .console-output {
+      margin-top: 14px; min-height: 44px; padding: 10px 12px; border-radius: 9px;
+      background: rgba(148, 163, 184, 0.06); font-family: var(--mono); font-size: 0.74rem; color: #a7f3d0;
+      overflow-wrap: anywhere;
+    }
+    .console-output .muted { color: #8fa3c0; }
+
+    /* ---------- Stack ---------- */
+    .stack-grid { display: flex; flex-wrap: wrap; gap: 9px; }
+    .tech {
+      display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.17); background: rgba(15, 23, 48, 0.58);
+      color: #c8d5e8; font-size: 0.8rem; font-weight: 550;
+    }
+    .tech i { width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); display: inline-block; }
+    .tech.core i { background: var(--violet); }
+    .tech.security i { background: var(--green); }
+    .stack-note { color: var(--muted); font-size: 0.86rem; margin-top: 16px; max-width: 760px; }
+
+    /* ---------- Footer ---------- */
+    footer { border-top: 1px solid var(--border); margin-top: 26px; padding: 26px 0 40px; color: var(--muted); font-size: 0.82rem; }
+    .footer-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .footer-inner a { color: #cfe9ff; text-decoration: none; }
+    .footer-inner a:hover { text-decoration: underline; }
+
+    /* ---------- Animations ---------- */
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.6); }
+      70% { box-shadow: 0 0 0 9px rgba(52, 211, 153, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+    }
+    .reveal { animation: rise 0.65s ease both; }
+    .reveal-2 { animation-delay: 0.08s; }
+    .reveal-3 { animation-delay: 0.16s; }
+    @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+
+    @media (max-width: 980px) {
+      .hero-grid, .lab { grid-template-columns: 1fr; }
+      .cards-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .hero { padding-top: 48px; }
+    }
+    @media (max-width: 620px) {
+      .wrap { width: min(100% - 28px, 1180px); }
+      .topbar-inner { align-items: flex-start; flex-direction: column; gap: 10px; }
+      .nav { justify-content: flex-start; }
+      .cards-4, .fault-buttons { grid-template-columns: 1fr; }
+      .status-grid { grid-template-columns: 1fr 1fr; }
+      .hero-actions .btn { flex: 1 1 auto; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="/" aria-label="AuroraOps">
+        <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="ag" x1="4" y1="8" x2="44" y2="40" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#7dd3fc"/>
+              <stop offset=".5" stop-color="#a78bfa"/>
+              <stop offset="1" stop-color="#5eead4"/>
+            </linearGradient>
+          </defs>
+          <rect x="3" y="3" width="42" height="42" rx="13" fill="#0b132b" stroke="rgba(148,163,184,.28)"/>
+          <path d="M8 28c7-13 13 7 21-5 4-6 7-4 11-1" stroke="url(#ag)" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M8 35c8-9 14 4 21-3 4-4 7-3 11-1" stroke="url(#ag)" stroke-width="2.2" stroke-linecap="round" opacity=".55"/>
+          <circle cx="34" cy="15" r="3" fill="#5eead4"/>
+        </svg>
+        <span>AuroraOps<small>SRE Platform · Azure</small></span>
+      </a>
+      <nav class="nav" aria-label="Navegação principal">
+        <a href="#plataforma">Plataforma</a>
+        <a href="#laboratorio">Laboratório</a>
+        <a href="#stack">Stack</a>
+        <a id="nav-grafana" href="https://grafana.example.invalid" target="_blank" rel="noopener">Grafana ↗</a>
+        <a id="nav-argocd" href="https://argocd.example.invalid" target="_blank" rel="noopener">Argo CD ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy reveal">
+          <div class="eyebrow">Azure · Kubernetes · GitOps · Observabilidade</div>
+          <h1>Uma plataforma SRE <span class="gradient-text">viva e observável.</span></h1>
+          <p class="lead">
+            AuroraOps é um projeto de portfólio DevOps/SRE provisionado com Terraform, entregue via GitOps com Argo CD e monitorado com Prometheus, Grafana e Loki — tudo rodando em um cluster k3s na Azure, com SLOs, alertas e guardrails de custo.
+          </p>
+          <div class="hero-actions">
+            <a id="link-grafana" class="btn btn-primary" href="https://grafana.example.invalid" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19V9m5 10V5m5 14v-7m5 7V8" stroke-linecap="round"/></svg>
+              Abrir Grafana
+            </a>
+            <a id="link-argocd" class="btn btn-secondary" href="https://argocd.example.invalid" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h8" stroke-linecap="round"/><circle cx="18" cy="17" r="2.2"/></svg>
+              Ver Argo CD
+            </a>
+            <a class="btn btn-ghost" href="https://github.com/molktru13/auroraops" target="_blank" rel="noopener">Código no GitHub ↗</a>
+          </div>
+          <div class="hero-meta">
+            <span class="pill"><span class="dot"></span> Cluster online</span>
+            <span class="pill">Terraform · Azure</span>
+            <span class="pill">SLO 99,5%</span>
+            <span class="pill">FinOps guardrails</span>
+          </div>
+        </div>
+
+        <aside class="panel status-card reveal reveal-2" aria-label="Status da plataforma">
+          <div class="status-head">
+            <h3>Status da plataforma</h3>
+            <span id="fault-pill" class="pill"><span class="dot"></span><span id="fault-pill-text">Operação normal</span></span>
+          </div>
+          <div class="status-grid">
+            <div class="stat">
+              <span class="label">Versão da API</span>
+              <span class="value" id="api-version">—</span>
+            </div>
+            <div class="stat">
+              <span class="label">Commit</span>
+              <span class="value" id="api-commit">—</span>
+            </div>
+            <div class="stat">
+              <span class="label">Uptime</span>
+              <span class="value" id="api-uptime">—</span>
+            </div>
+            <div class="stat">
+              <span class="label">Ambiente</span>
+              <span class="value" id="api-env">—</span>
+            </div>
+          </div>
+          <div class="status-foot">
+            <span><span class="pulse-dot"></span><span id="api-health">consultando API…</span></span>
+            <a href="#laboratorio" style="color:#9bd7ff;text-decoration:none;font-weight:600">Testar resiliência ↓</a>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="plataforma">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Como funciona</div>
+            <h2>Quatro pilares, uma plataforma.</h2>
+            <p>Decisões de engenharia que aparecem no dia a dia de times de plataforma: infraestrutura reproduzível, entrega contínua, telemetria acionável e custo sob controle.</p>
+          </div>
+        </div>
+        <div class="cards-4">
+          <article class="panel feature reveal">
+            <div class="icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></svg>
+            </div>
+            <h3>Infraestrutura como código</h3>
+            <p>Terraform provisiona Azure VM, rede, ACR, Key Vault, identidade federada OIDC e budget alerts em uma única execução reproduzível.</p>
+            <span class="tag">terraform · azure · oidc</span>
+          </article>
+          <article class="panel feature reveal reveal-2">
+            <div class="icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8 7.2h8M7.2 8l4 8M16.8 8l-4 8"/></svg>
+            </div>
+            <h3>GitOps com Argo CD</h3>
+            <p>O GitHub é a fonte da verdade. CI testa, escaneia e publica a imagem no ACR; o Argo CD sincroniza e corrige drift automaticamente no cluster.</p>
+            <span class="tag">argocd · kustomize · github actions</span>
+          </article>
+          <article class="panel feature reveal reveal-3">
+            <div class="icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 17l5-6 4 4 4-8 5 6"/><path d="M3 21h18" stroke-linecap="round"/></svg>
+            </div>
+            <h3>Observabilidade ponta a ponta</h3>
+            <p>Métricas RED, recursos do nó, estado do Kubernetes e logs estruturados em Prometheus, Grafana e Loki, com alertas baseados em sintomas.</p>
+            <span class="tag">prometheus · grafana · loki</span>
+          </article>
+          <article class="panel feature reveal">
+            <div class="icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2" stroke-linecap="round"/></svg>
+            </div>
+            <h3>FinOps por padrão</h3>
+            <p>SKU escolhido após análise de disponibilidade e preço, orçamento mensal com alertas por e-mail e scripts de pausa/limpeza para proteger o crédito estudantil.</p>
+            <span class="tag">azure budget · guardrails · runbooks</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="laboratorio">
+      <div class="wrap">
+        <div class="panel lab reveal">
+          <div class="lab-copy">
+            <div class="eyebrow">Laboratório ao vivo</div>
+            <h2>Simule um incidente. Veja o SRE acontecer.</h2>
+            <p>Injete latência ou erros por 90 segundos e acompanhe o impacto no dashboard do Grafana. Os alertas disparam com base nas janelas de erro e latência — e se recuperam automaticamente.</p>
+            <div class="lab-note">
+              Ambiente de demonstração: as falhas são intencionais, expiram sozinhas e não alteram dados. Use os botões ao lado e depois abra o Grafana.
+            </div>
+          </div>
+          <div class="lab-console">
+            <div class="console-bar">
+              <span class="console-title">auroraops-lab · fault injection</span>
+              <span class="pill"><span class="dot"></span> 90s TTL</span>
+            </div>
+            <div class="fault-buttons" role="group" aria-label="Modos de falha">
+              <button class="fault-btn active" type="button" data-mode="none" data-latency="0">
+                <strong>Tráfego normal</strong>
+                <span>mode=none</span>
+              </button>
+              <button class="fault-btn" type="button" data-mode="latency" data-latency="800">
+                <strong>Latência +800 ms</strong>
+                <span>mode=latency</span>
+              </button>
+              <button class="fault-btn" type="button" data-mode="error" data-latency="0">
+                <strong>Erros 100%</strong>
+                <span>mode=error</span>
+              </button>
+            </div>
+            <div class="console-output" id="lab-output" aria-live="polite">
+              <span class="muted">$ aguardando seu comando…</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="stack">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Stack</div>
+            <h2>Ferramentas open source e gratuitas, integradas de verdade.</h2>
+            <p>Cada peça existe por um motivo técnico — e todas cabem em um nó de 1 GiB com swap, sem sacrificar a história de SRE.</p>
+          </div>
+        </div>
+        <div class="stack-grid">
+          <span class="tech"><i></i>Microsoft Azure</span>
+          <span class="tech"><i></i>Terraform</span>
+          <span class="tech"><i></i>k3s / Kubernetes</span>
+          <span class="tech core"><i></i>Argo CD</span>
+          <span class="tech core"><i></i>Kustomize</span>
+          <span class="tech"><i></i>Azure Container Registry</span>
+          <span class="tech"><i></i>Azure Key Vault</span>
+          <span class="tech"><i></i>GitHub Actions + OIDC</span>
+          <span class="tech core"><i></i>Prometheus</span>
+          <span class="tech core"><i></i>Grafana</span>
+          <span class="tech core"><i></i>Loki + Promtail</span>
+          <span class="tech"><i></i>Alertmanager</span>
+          <span class="tech"><i></i>Go 1.27</span>
+          <span class="tech"><i></i>Caddy + Let's Encrypt</span>
+          <span class="tech security"><i></i>Trivy</span>
+          <span class="tech security"><i></i>Gosec</span>
+          <span class="tech security"><i></i>Checkov</span>
+          <span class="tech security"><i></i>TFLint</span>
+        </div>
+        <p class="stack-note">
+          O cluster roda em uma única VM <code>Standard_B2ats_v2</code> na região Canada Central, com sistema de arquivos local para métricas e logs. O deploy é feito por GitOps e o crédito estudantil é protegido por orçamento mensal, alertas e documentação de burn rate.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <span>Feito por <a href="https://github.com/molktru13" target="_blank" rel="noopener">Marcílio Galindo</a> · AuroraOps</span>
+      <span>Azure for Students · custo monitorado · <span id="year">2027</span></span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const host = window.location.hostname;
+      let suffix = "";
+      if (host.indexOf("app.") === 0) {
+        suffix = host.slice(4);
+      } else if (host.endsWith(".sslip.io")) {
+        suffix = host.slice(host.indexOf(".") + 1);
+      }
+
+      const links = {
+        grafana: suffix ? "https://grafana." + suffix + "/" : "https://grafana.example.invalid",
+        argocd: suffix ? "https://argocd." + suffix + "/" : "https://argocd.example.invalid"
+      };
+      for (const [key, url] of Object.entries(links)) {
+        const ids = key === "grafana" ? ["link-grafana", "nav-grafana"] : ["link-argocd", "nav-argocd"];
+        ids.forEach(function (id) {
+          const el = document.getElementById(id);
+          if (el) el.href = url;
+        });
+      }
+
+      const el = {
+        version: document.getElementById("api-version"),
+        commit: document.getElementById("api-commit"),
+        uptime: document.getElementById("api-uptime"),
+        env: document.getElementById("api-env"),
+        health: document.getElementById("api-health"),
+        faultPill: document.getElementById("fault-pill"),
+        faultPillText: document.getElementById("fault-pill-text"),
+        labOutput: document.getElementById("lab-output"),
+        year: document.getElementById("year")
+      };
+      if (el.year) el.year.textContent = String(new Date().getFullYear());
+
+      function formatUptime(totalSeconds) {
+        const s = Math.max(0, Math.floor(totalSeconds));
+        const d = Math.floor(s / 86400);
+        const h = Math.floor((s % 86400) / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        if (d > 0) return d + "d " + h + "h " + m + "m";
+        if (h > 0) return h + "h " + m + "m";
+        return m + "m " + (s % 60) + "s";
+      }
+
+      function setPill(mode, seconds) {
+        if (!el.faultPill || !el.faultPillText) return;
+        el.faultPill.classList.remove("warn", "danger");
+        if (mode === "error") {
+          el.faultPill.classList.add("danger");
+          el.faultPillText.textContent = "Falha simulada" + (seconds ? " · " + seconds + "s" : "");
+        } else if (mode === "latency") {
+          el.faultPill.classList.add("warn");
+          el.faultPillText.textContent = "Latência simulada" + (seconds ? " · " + seconds + "s" : "");
+        } else {
+          el.faultPillText.textContent = "Operação normal";
+        }
+        document.querySelectorAll(".fault-btn").forEach(function (btn) {
+          btn.classList.toggle("active", btn.dataset.mode === (mode || "none"));
+        });
+      }
+
+      function updateOperatorConsole(fault, prefix) {
+        if (!el.labOutput) return;
+        el.labOutput.textContent = "";
+        const span = document.createElement("span");
+        if (!fault || !fault.mode || fault.mode === "none") {
+          span.className = "muted";
+          span.textContent = (prefix || "$") + " modo normal · sem falhas ativas";
+        } else {
+          span.textContent = (prefix || "$") + " mode=" + fault.mode +
+            (fault.latency_ms ? " latency_ms=" + fault.latency_ms : "") +
+            " · " + (fault.seconds_remaining || 0) + "s restantes · auto-recuperação ativa";
+        }
+        el.labOutput.appendChild(span);
+      }
+
+      async function refreshStatus() {
+        try {
+          const res = await fetch("/api/v1/status", { cache: "no-store" });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const data = await res.json();
+          el.version.textContent = data.version || "—";
+          el.commit.textContent = (data.commit || "—").slice(0, 12);
+          el.uptime.textContent = formatUptime(data.uptime_seconds || 0);
+          el.env.textContent = data.environment || "—";
+          el.health.textContent = "API saudável · " + (data.go_version || "Go");
+          const fault = data.fault || { mode: "none" };
+          setPill(fault.mode, fault.seconds_remaining || 0);
+          if (!window.__labBusy) updateOperatorConsole(fault, "$ status");
+        } catch (err) {
+          el.health.textContent = "API indisponível — tentando novamente";
+          el.faultPill.classList.remove("warn");
+          el.faultPill.classList.add("danger");
+          el.faultPillText.textContent = "Sem resposta";
+        }
+      }
+
+      async function applyFault(mode, latency, button) {
+        window.__labBusy = true;
+        const original = button.querySelector("strong").textContent;
+        button.disabled = true;
+        button.querySelector("strong").textContent = "Aplicando…";
+        try {
+          const res = await fetch("/api/v1/demo/fault", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mode: mode,
+              duration_seconds: 90,
+              latency_ms: mode === "latency" ? latency : 0
+            })
+          });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const data = await res.json();
+          setPill(data.fault.mode, data.fault.seconds_remaining || 0);
+          updateOperatorConsole(data.fault, "$ apply");
+          window.__labBusy = false;
+          refreshStatus();
+        } catch (err) {
+          el.labOutput.textContent = "";
+          const span = document.createElement("span");
+          span.textContent = "$ erro ao aplicar falha: " + err.message;
+          el.labOutput.appendChild(span);
+          window.__labBusy = false;
+        } finally {
+          button.disabled = false;
+          button.querySelector("strong").textContent = original;
+        }
+      }
+
+      document.querySelectorAll(".fault-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          applyFault(btn.dataset.mode, Number(btn.dataset.latency || 0), btn);
+        });
+      });
+
+      refreshStatus();
+      setInterval(refreshStatus, 5000);
+    })();
+  </script>
+</body>
+</html>

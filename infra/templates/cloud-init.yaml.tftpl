@@ -1,0 +1,91 @@
+#cloud-config
+hostname: ${project_name}
+manage_etc_hosts: true
+package_update: true
+package_upgrade: false
+
+packages:
+  - curl
+  - ca-certificates
+  - jq
+  - git
+  - caddy
+
+write_files:
+  - path: /etc/sysctl.d/99-auroraops.conf
+    permissions: "0644"
+    content: |
+      vm.swappiness=35
+      vm.vfs_cache_pressure=50
+      vm.max_map_count=262144
+      fs.inotify.max_user_instances=8192
+
+  - path: /etc/caddy/Caddyfile
+    permissions: "0644"
+    content: |
+      {
+        email ${owner_email}
+      }
+
+      ${app_host} {
+        reverse_proxy 127.0.0.1:30081
+      }
+
+      ${grafana_host} {
+        reverse_proxy 127.0.0.1:30080
+      }
+
+      ${argocd_host} {
+        reverse_proxy 127.0.0.1:30082
+      }
+
+  - path: /usr/local/bin/auroraops-node-bootstrap.sh
+    permissions: "0755"
+    content: |
+      #!/usr/bin/env bash
+      set -euxo pipefail
+
+      # 3 GiB swap is an emergency valve for the 4 GiB node when Argo CD,
+      # Prometheus and Grafana peak together. Normal operation stays in RAM.
+      if ! swapon --show | grep -q '/swapfile'; then
+        fallocate -l 3G /swapfile
+        chmod 600 /swapfile
+        mkswap /swapfile
+        swapon /swapfile
+        echo '/swapfile none swap sw 0 0' >> /etc/fstab
+      fi
+      sysctl --system
+
+      # Single-node k3s, trimmed to the components AuroraOps actually needs.
+      curl -sfL https://get.k3s.io | \
+        INSTALL_K3S_VERSION="${k3s_version}" \
+        INSTALL_K3S_EXEC="server \
+          --disable traefik \
+          --disable servicelb \
+          --disable metrics-server \
+          --disable helm-controller \
+          --write-kubeconfig-mode 600 \
+          --tls-san ${public_ip} \
+          --tls-san ${app_host} \
+          --tls-san ${grafana_host} \
+          --tls-san ${argocd_host} \
+          --kubelet-arg=fail-swap-on=false \
+          --kubelet-arg=eviction-hard=memory.available<64Mi" \
+        sh -
+
+      for _ in $(seq 1 60); do
+        [ -f /etc/rancher/k3s/k3s.yaml ] && break
+        sleep 5
+      done
+
+      mkdir -p /home/${admin_username}/.kube
+      sed 's/127\.0\.0\.1/${public_ip}/' /etc/rancher/k3s/k3s.yaml > /home/${admin_username}/.kube/config
+      chown -R ${admin_username}:${admin_username} /home/${admin_username}/.kube
+      chmod 600 /home/${admin_username}/.kube/config
+
+      systemctl enable caddy
+      systemctl restart caddy
+      echo "AuroraOps node bootstrap complete" > /var/log/auroraops-bootstrap.log
+
+runcmd:
+  - [bash, /usr/local/bin/auroraops-node-bootstrap.sh]

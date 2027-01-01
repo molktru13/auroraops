@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aurora-api
+  labels:
+    app: aurora-api
+    app.kubernetes.io/name: aurora-api
+    app.kubernetes.io/component: api
+spec:
+  # One replica keeps the in-memory demo fault state consistent across the
+  # landing page and the load generator. Rolling updates still run with zero
+  # downtime thanks to maxUnavailable: 0 + maxSurge: 1.
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: aurora-api
+  template:
+    metadata:
+      labels:
+        app: aurora-api
+        app.kubernetes.io/name: aurora-api
+        app.kubernetes.io/component: api
+    spec:
+      imagePullSecrets:
+        - name: acr-pull
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: aurora-api
+          # CI replaces the tag below with the immutable git SHA after pushing to ACR.
+          image: auroraopsacrfcva4.azurecr.io/aurora-api:bootstrap
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PORT
+              value: "8080"
+            - name: APP_ENVIRONMENT
+              value: "azure-k3s-demo"
+            - name: GOMEMLIMIT
+              value: "80MiB"
+          resources:
+            requests:
+              cpu: 15m
+              memory: 24Mi
+            limits:
+              cpu: 250m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 15
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 2

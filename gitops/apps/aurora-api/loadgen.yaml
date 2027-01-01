@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+  labels:
+    app: loadgen
+    app.kubernetes.io/name: loadgen
+    app.kubernetes.io/component: synthetic-load
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: loadgen
+  template:
+    metadata:
+      labels:
+        app: loadgen
+        app.kubernetes.io/name: loadgen
+        app.kubernetes.io/component: synthetic-load
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: loadgen
+          image: curlimages/curl:8.16.0
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              API="http://aurora-api.aurora.svc.cluster.local:8080"
+              echo "loadgen: generating synthetic traffic against $API"
+              while true; do
+                curl -fsS -o /dev/null "$API/healthz" || true
+                curl -fsS -o /dev/null "$API/api/v1/status" || true
+                curl -fsS -o /dev/null "$API/api/v1/tasks" || true
+                resp=$(curl -fsS -H 'Content-Type: application/json' -d '{"title":"synthetic load"}' "$API/api/v1/tasks" || true)
+                id=$(printf '%s' "$resp" | sed -n 's/.*"id":"\([0-9][0-9]*\)".*/\1/p')
+                if [ -n "$id" ]; then
+                  curl -fsS -o /dev/null -X DELETE "$API/api/v1/tasks/$id" || true
+                fi
+                curl -fsS -o /dev/null "$API/" || true
+                sleep 2
+              done
+          env:
+            - name: HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: 5m
+              memory: 8Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
