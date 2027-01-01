@@ -77,25 +77,16 @@ data:
             target_label: pod
           - source_labels: [__meta_kubernetes_pod_container_name]
             target_label: container
-          # Use a broad glob to match all container log files
-          - target_label: __path__
-            replacement: /var/log/pods/*/*/*.log
+          # Match the pod's log directory using the pod UID
+          # Directory format: /var/log/pods/{namespace}_{pod}_{uid}/{container}/*.log
+          # The UID is the last component before the container name
+          - source_labels: [__meta_kubernetes_pod_uid, __meta_kubernetes_pod_container_name]
+            separator: '|'
+            regex: '(.+)\|(.+)'
+            target_label: __path__
+            replacement: '/var/log/pods/*_$1/$2/*.log'
         pipeline_stages:
           - cri: {}
-      - job_name: kubernetes-journal
-        kubernetes_sd_configs:
-          - role: node
-        relabel_configs:
-          - source_labels: [__meta_kubernetes_node_name]
-            target_label: __host__
-          - action: labelmap
-            regex: __meta_kubernetes_node_label_(.+)
-        pipeline_stages:
-          - journal:
-              path: /run/log/journal
-              max_age: 12h
-              labels:
-                job: systemd-journal
 ---
 apiVersion: apps/v1
 kind: DaemonSet
@@ -157,9 +148,6 @@ spec:
             - name: varlog
               mountPath: /var/log
               readOnly: true
-            - name: journal
-              mountPath: /run/log/journal
-              readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
@@ -169,10 +157,6 @@ spec:
         - name: varlog
           hostPath:
             path: /var/log
-            type: Directory
-        - name: journal
-          hostPath:
-            path: /run/log/journal
             type: Directory
         - name: tmp
           emptyDir: {}
