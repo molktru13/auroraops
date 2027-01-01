@@ -75,16 +75,11 @@ data:
             target_label: namespace
           - source_labels: [__meta_kubernetes_pod_name]
             target_label: pod
-          - source_labels: [__meta_kubernetes_pod_container_name]
-            target_label: container
-          # Match the pod's log directory using the pod UID
-          # Directory format: /var/log/pods/{namespace}_{pod}_{uid}/{container}/*.log
-          # The UID is the last component before the container name
-          - source_labels: [__meta_kubernetes_pod_uid, __meta_kubernetes_pod_container_name]
-            separator: '|'
-            regex: '(.+)\|(.+)'
+          # Match all containers in the pod's log directory using the pod UID
+          # Directory format: /var/log/pods/{namespace}_{pod}_{uid}/*/*.log
+          - source_labels: [__meta_kubernetes_pod_uid]
             target_label: __path__
-            replacement: '/var/log/pods/*_$1/$2/*.log'
+            replacement: '/var/log/pods/*_$1/*/*.log'
         pipeline_stages:
           - cri: {}
 ---
