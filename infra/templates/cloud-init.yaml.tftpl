@@ -28,15 +28,15 @@ write_files:
       }
 
       ${app_host} {
-        reverse_proxy 127.0.0.1:30081
+        reverse_proxy ${private_ip}:30081
       }
 
       ${grafana_host} {
-        reverse_proxy 127.0.0.1:30080
+        reverse_proxy ${private_ip}:30080
       }
 
       ${argocd_host} {
-        reverse_proxy 127.0.0.1:30082
+        reverse_proxy ${private_ip}:30082
       }
 
   - path: /usr/local/bin/auroraops-node-bootstrap.sh

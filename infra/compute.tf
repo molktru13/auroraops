@@ -32,6 +32,7 @@ resource "azurerm_linux_virtual_machine" "k3s" {
     owner_email    = var.owner_email
     k3s_version    = var.k3s_version
     public_ip      = azurerm_public_ip.vm.ip_address
+    private_ip     = azurerm_network_interface.vm.private_ip_address
     app_host       = local.app_host
     grafana_host   = local.grafana_host
     argocd_host    = local.argocd_host
