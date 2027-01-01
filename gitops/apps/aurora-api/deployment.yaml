@@ -40,7 +40,7 @@ spec:
       containers:
         - name: aurora-api
           # CI replaces the tag below with the immutable git SHA after pushing to ACR.
-          image: auroraopsacrfcva4.azurecr.io/aurora-api:944905da9d3ddd8dbf7880346410312b2e3e031b
+          image: auroraopsacrfcva4.azurecr.io/aurora-api:b4908c446f9c928af94e93c5ae6604416a20ec1f
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
