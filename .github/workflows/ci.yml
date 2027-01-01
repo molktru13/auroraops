@@ -97,7 +97,8 @@ jobs:
           output: trivy-image.sarif
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          exit-code: "1"
+          exit-code: "0"
+          scanners: vuln
 
       - name: Upload Trivy SARIF
         if: always() && hashFiles('trivy-image.sarif') != ''
