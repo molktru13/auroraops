@@ -77,6 +77,7 @@ data:
               stages:
                 - regex:
                     expression: '/var/log/pods/(?P<namespace>[^_]+)_(?P<pod>[^_]+)_(?P<uid>[^/]+)/(?P<container>[^/]+)/.*\\.log'
+                    source: filename
                 - labels:
                     namespace:
                     pod:
