@@ -96,7 +96,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "1 - (sum(rate(aurora_http_requests_total{route=~\"tasks|task_item\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(aurora_http_requests_total{route=~\"tasks|task_item\"}[5m])), 0.001))",
+          "expr": "1 - (sum(rate(aurora_http_requests_total{route=~\"tasks|task_item\",status=~\"5..\"}[5m])) or vector(0)) / clamp_min(sum(rate(aurora_http_requests_total{route=~\"tasks|task_item\"}[5m])), 0.001)",
           "refId": "A",
           "range": true,
           "instant": false
@@ -228,7 +228,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(aurora_http_requests_total{status=~\"5..\"}[1m]))",
+          "expr": "sum(rate(aurora_http_requests_total{status=~\"5..\"}[1m])) or vector(0)",
           "refId": "A",
           "range": true,
           "instant": false
@@ -375,7 +375,7 @@
     {
       "id": 6,
       "type": "table",
-      "title": "Alertas disparando agora",
+      "title": "Regras de Alerta Prometheus",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -392,7 +392,7 @@
             "align": "auto",
             "filterable": true
           },
-          "description": "Alertas em estado firing no Prometheus. Use o laboratório da landing page para disparar AuroraApiHighErrorRate ou AuroraApiHighLatency."
+          "description": "Estado das regras de alerta no Prometheus. Use o laboratório da landing page para disparar AuroraApiHighErrorRate ou AuroraApiHighLatency."
         },
         "overrides": []
       },
@@ -409,7 +409,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "ALERTS{alertstate=\"firing\"}",
+          "expr": "prometheus_rule_group_last_evaluation_timestamp_seconds",
           "refId": "A",
           "instant": true,
           "range": false,
@@ -495,7 +495,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "100 * sum(rate(aurora_http_requests_total{route=~\"tasks|task_item\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(aurora_http_requests_total{route=~\"tasks|task_item\"}[5m])), 0.001)",
+          "expr": "100 * (sum(rate(aurora_http_requests_total{route=~\"tasks|task_item\",status=~\"5..\"}[5m])) or vector(0)) / clamp_min(sum(rate(aurora_http_requests_total{route=~\"tasks|task_item\"}[5m])), 0.001)",
           "refId": "A",
           "legendFormat": "erro 5xx %",
           "range": true,
@@ -754,7 +754,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "clamp_max(1 - (sum(increase(aurora_http_requests_total{route=~\"tasks|task_item\",status=~\"5..\"}[6h])) / clamp_min(sum(increase(aurora_http_requests_total{route=~\"tasks|task_item\"}[6h])), 0.001)) / 0.005, 1)",
+          "expr": "clamp_max(1 - ((sum(increase(aurora_http_requests_total{route=~\"tasks|task_item\",status=~\"5..\"}[6h])) or vector(0)) / clamp_min(sum(increase(aurora_http_requests_total{route=~\"tasks|task_item\"}[6h])), 0.001)) / 0.005, 1)",
           "refId": "A",
           "range": true,
           "instant": false
