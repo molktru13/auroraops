@@ -71,13 +71,6 @@ data:
               job: kubernetes-pods
               __path__: /var/log/pods/*/*/*.log
         pipeline_stages:
-          - regex:
-              expression: '/var/log/pods/(?P<namespace>[^_]+)_(?P<pod>[^_]+)_(?P<uid>[^/]+)/(?P<container>[^/]+)/.*\\.log'
-              source: __path__
-          - labels:
-              namespace:
-              pod:
-              container:
           - json:
               expressions:
                 level: level
