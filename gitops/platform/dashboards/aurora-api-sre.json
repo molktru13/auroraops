@@ -836,7 +836,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{namespace=\"aurora\", app=\"aurora-api\"}",
+          "expr": "{job=\"kubernetes-pods\", namespace=\"aurora\", container=\"aurora-api\"}",
           "refId": "A",
           "queryType": "range"
         }

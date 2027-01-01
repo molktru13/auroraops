@@ -72,6 +72,15 @@ data:
               __path__: /var/log/pods/*/*/*.log
         pipeline_stages:
           - cri: {}
+          - match:
+              selector: '{job="kubernetes-pods"}'
+              stages:
+                - regex:
+                    expression: '/var/log/pods/(?P<namespace>[^_]+)_(?P<pod>[^_]+)_(?P<uid>[^/]+)/(?P<container>[^/]+)/.*\\.log'
+                - labels:
+                    namespace:
+                    pod:
+                    container:
 ---
 apiVersion: apps/v1
 kind: DaemonSet
