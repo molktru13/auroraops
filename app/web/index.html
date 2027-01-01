@@ -599,7 +599,7 @@
       }
 
       const links = {
-        grafana: suffix ? "https://grafana." + suffix + "/" : "https://grafana.example.invalid",
+        grafana: suffix ? "https://grafana." + suffix + "/d/aurora-api-sre/auroraops-c2b7-api-sre" : "https://grafana.example.invalid/d/aurora-api-sre/auroraops-c2b7-api-sre",
         argocd: suffix ? "https://argocd." + suffix + "/" : "https://argocd.example.invalid"
       };
       for (const [key, url] of Object.entries(links)) {

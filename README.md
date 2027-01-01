@@ -17,7 +17,8 @@
 | Serviço | URL | Acesso |
 |---------|-----|--------|
 | **AuroraOps API** | https://app.20-43-8-52.sslip.io | Público (HTTPS) |
-| **Grafana** | https://grafana.20-43-8-52.sslip.io | Anônimo Viewer / `admin` + segredo Key Vault |
+| **Grafana (API SRE)** | https://grafana.20-43-8-52.sslip.io/d/aurora-api-sre/auroraops-c2b7-api-sre | Anônimo Viewer |
+| **Grafana (Plataforma)** | https://grafana.20-43-8-52.sslip.io/d/aurora-platform/auroraops-c2b7-plataforma-and-finops | Anônimo Viewer |
 | **Argo CD** | https://argocd.20-43-8-52.sslip.io | Somente leitura anônimo |
 
 > Todos os endpoints são servidos via **Caddy** com TLS automático (Let's Encrypt) no host VM, fazendo proxy para serviços NodePort do Kubernetes.
